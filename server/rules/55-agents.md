@@ -39,6 +39,12 @@ When unsure between two tiers, take the higher one: a council is cheaper than a 
    Don't ask about what a rule already decides.
 6. Verify anything an agent claims (run the check, read the file) before telling {{OWNER_NAME}}. Agent reports are input, not facts. Agents never push; pushes, PRs and merges follow the safety rules.
 
+### Sessions: lead or solo
+- **The area's chat session is the Lead.** It plans, tiers, checks, pushes and merges under the git rules, and reports. Every code edit goes to a sub-agent: one worktree per task, the tier's team, then the Lead pushes the branch and opens the PR, because sub-agents never push or merge. A fix, however small, goes back to a sub-agent. Load the `lead` skill when {{OWNER_NAME}} hands over work to plan and build.
+- **A pool session is solo** unless {{OWNER_NAME}} makes it the Lead; it also hands code edits to sub-agents. Solo is for small tasks given directly. When Plane is on, claim the ticket first (In Progress + a comment with the branch) so the Lead does not hand out the same one.
+- Worktrees go in `<repo>/.claude/worktrees/<task-id>`. Remove the worktree and the local branch after the merge.
+- At most 3 tasks in progress per project, never two that touch the same files; merges go one at a time.
+
 ### Cap, board, cost
 - **Cap: {{AGENT_CAP}} agents at once per session, {{AGENT_CAP_HIGH}} when plan usage is high.** The `agent-board` hook enforces it; if a launch is denied, wait for one to finish. Don't work around it. A big Tier 3 that really needs more: ask {{OWNER_NAME}} first.
 - **Board:** the hook keeps one pinned `🤖 Agents · <area>` message in the chat and pings when an agent that ran 3+ min finishes (not in pool sessions). Waiting on {{OWNER_NAME}}: `agent-board note "<ID>" "waiting for your pick"`, then `agent-board clear "<ID>"`. `agent-board reset` writes off every running agent of all sessions of this Linux user (pool sessions included); use it only after a crash.

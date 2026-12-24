@@ -64,6 +64,10 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, f"{name}: {r.stdout}\n{r.stderr}")
         return out
 
+    def test_area_session_is_the_orchestrator(self):
+        out = self.render("starter", CONFIGS["starter"])
+        self.assertIn("You are the orchestrator (Lead)", (out / "areas/main/CLAUDE.md").read_text())
+
     def test_presets_render(self):
         for name, conf in CONFIGS.items():
             with self.subTest(config=name):

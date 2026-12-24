@@ -36,6 +36,7 @@ On a Mac, the first `git` may show a popup to install Apple's developer tools: c
 
 **What you get**
 - An always-on Claude session that you chat with on Telegram (👀 = got it), with a fresh start every night, and a handoff plus `/clear` mid-day when its context gets 80% full.
+- The chat session leads: sub-agents write the code, and it checks their work before you see it.
 - 🔐 Allow / Deny cards for pushes, merges and file edits, and tap-to-answer buttons.
 - An **Ops bot**: `/status`, `/progress`, `/restart`, alerts, a daily digest, `/usage`, `/recall`.
 - Previews on your phone over Tailscale, extra sessions from the Claude app.
