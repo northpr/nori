@@ -1,0 +1,105 @@
+#!/usr/bin/env -S python3 -I
+"""plane-update: comment on and/or move an existing Plane ticket (used over ssh by laptop sessions; PLANE=true only).
+  plane-update APP-14 --state done < comment.txt
+  plane-update APP-14 --state in-progress < /dev/null
+States are written lowercase with hyphens ("in-progress" for "In Progress"), so no quoting is needed over ssh.
+The comment comes only from stdin (ssh joins argv into one string for the remote shell, so free text in an
+argument could run on the server) and is posted with a "💻 Laptop:" prefix.
+It can only add a comment and change the state: no title, label, delete or create.
+Everything is checked before the first write; on any error nothing is changed.
+Uses the Ops bot's Plane client (workspace, URL and token from nori.conf and ~/.plane-mcp.env)."""
+import argparse, re, sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+COMMENT_MAX = 10000
+PREFIX = "💻 Laptop:"
+
+
+def _arg(pattern, what):
+    def check(v):
+        if not re.fullmatch(pattern, v):
+            raise argparse.ArgumentTypeError(f"invalid {what}")
+        return v
+    return check
+
+
+def slug(name):
+    return "-".join(name.lower().split())
+
+
+def pick_state(states, want):
+    """states: Plane state dicts; want: slug like 'in-progress'. Returns the state or None."""
+    return next((s for s in states if slug(s["name"]) == want), None)
+
+
+def load_sibling(name):
+    argv, sys.argv = sys.argv, [name, "lib"]
+    try:
+        return SourceFileLoader(name.replace("-", "_"), str(Path(__file__).resolve().parent / name)).load_module()
+    finally:
+        sys.argv = argv
+
+
+def load_ops_bot():
+    argv, sys.argv = sys.argv, ["ops-bot", "lib"]
+    try:
+        return SourceFileLoader("ob", str(Path.home() / ".local/bin/ops-bot")).load_module()
+    finally:
+        sys.argv = argv
+
+
+def main(argv=None, text=None, ob=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("key", type=_arg(r"[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,5}", "ticket key (e.g. APP-14)"))
+    ap.add_argument("--state", type=_arg(r"[a-z][a-z-]{0,30}", "state (lowercase, hyphens: in-progress)"))
+    a = ap.parse_args(argv)
+    if text is None:
+        text = sys.stdin.read() if not sys.stdin.isatty() else ""
+    comment = text.strip()
+    if len(comment) > COMMENT_MAX:
+        print(f"error: comment is over {COMMENT_MAX} characters", file=sys.stderr); return 2
+    if not comment and not a.state:
+        print("error: nothing to do (give --state and/or a comment on stdin)", file=sys.stderr); return 2
+    try:
+        return update(a, comment, ob or load_ops_bot())
+    except FileNotFoundError as e:
+        if "plane-mcp.env" in str(e):
+            print("Plane token missing: run set-token plane", file=sys.stderr); return 1
+        raise
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr); return 1
+
+
+def update(a, comment, ob):
+    try:
+        item = ob.plane("GET", f"/work-items/{a.key}/?expand=state")
+    except RuntimeError as e:
+        if ": 404 " not in str(e):
+            raise
+        print(f"error: {a.key} not found", file=sys.stderr); return 2
+    pid, wid = item["project"], item["id"]
+    state = None
+    if a.state:
+        states = ob.plane("GET", f"/projects/{pid}/states/").get("results", [])
+        state = pick_state(states, a.state)
+        if not state:
+            print(f"unknown state '{a.state}'; valid: " + ", ".join(slug(s["name"]) for s in states), file=sys.stderr); return 2
+    done = []
+    if comment:
+        html = load_sibling("plane-ticket").to_html(f"{PREFIX} {comment}")
+        ob.plane("POST", f"/projects/{pid}/work-items/{wid}/comments/", {"comment_html": html})
+        done.append("comment added")
+    if state:
+        cur = item.get("state")
+        if isinstance(cur, dict) and cur.get("id") == state["id"]:
+            done.append(f"already {state['name']}")
+        else:
+            ob.plane("PATCH", f"/projects/{pid}/work-items/{wid}/", {"state": state["id"]})
+            done.append(f"→ {state['name']}")
+    print(f"{a.key}: " + " · ".join(done))
+    return 0
+
+
+if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] != "lib"):
+    sys.exit(main())
