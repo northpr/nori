@@ -21,6 +21,15 @@ class StaticChecks(unittest.TestCase):
             with self.subTest(script=str(p.relative_to(REPO))):
                 ast.parse(p.read_text(), filename=str(p))
 
+    def test_shared_skills(self):
+        skills = sorted((REPO / "skills").glob("*/SKILL.md"))
+        self.assertIn("lead", [p.parent.name for p in skills])
+        for p in skills:
+            with self.subTest(skill=p.parent.name):
+                text = p.read_text()
+                self.assertTrue(text.startswith(f"---\nname: {p.parent.name}\ndescription: "), "front matter")
+                self.assertNotRegex(text, r"\{\{[A-Z_]+\}\}", "skills are not rendered")
+
     def test_no_floating_latest(self):
         for p in [*(REPO / "server/bin").glob("*"), REPO / "bootstrap.sh"]:
             if p.is_file():
